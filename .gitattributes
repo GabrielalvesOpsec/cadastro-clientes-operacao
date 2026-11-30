@@ -1,0 +1,4 @@
+* text=auto
+dados/** -text
+*.bson binary
+*.jpg binary
