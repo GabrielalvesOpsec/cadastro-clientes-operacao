@@ -1,12 +1,18 @@
 async function tratar(resposta) {
   if (resposta.status === 204) return null;
   const corpo = await resposta.json().catch(() => ({}));
-  if (!resposta.ok) throw new Error(corpo.erro || 'Algo deu errado.');
+  if (!resposta.ok) {
+    const err = new Error(corpo.erro || 'Algo deu errado.');
+    if (corpo.erros && typeof corpo.erros === 'object') err.erros = corpo.erros;
+    throw err;
+  }
   return corpo;
 }
 
-export function listar(pagina) {
-  return fetch(`/api/clientes?pagina=${pagina}`).then(tratar);
+export function listar(pagina, busca = '', { signal } = {}) {
+  const params = new URLSearchParams({ pagina: String(pagina) });
+  if (busca.trim()) params.set('busca', busca.trim());
+  return fetch(`/api/clientes?${params.toString()}`, { signal }).then(tratar);
 }
 
 export function criar(dados) {

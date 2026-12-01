@@ -30,7 +30,7 @@ Pré-requisito: Docker com Docker Compose.
 docker compose up --build
 ```
 
-Quando aparecer `Servidor no ar na porta 3000`, abra **http://localhost:8080**.
+Quando aparecer `Servidor no ar na porta 3000`, abra **http://localhost:3000**.
 
 Na primeira subida, o sistema restaura sozinho o backup da base da Operação (`dados/base-operacao/clientes.bson`) se a base estiver vazia. O MongoDB também fica acessível em `mongodb://localhost:27017` (banco `operacao`, coleção `clientes`), caso queira inspecionar os dados com o Compass ou outra ferramenta.
 
@@ -146,3 +146,12 @@ Não precisa seguir à risca. Clareza vale mais do que formato.
 - Um repositório seu (público) com o código corrigido e o relatório.
 - O endereço da versão publicada.
 - Uma apresentação curta do trabalho.
+
+---
+
+## Documentação da Entrega
+
+- **Relatório completo (Markdown):** [`RELATORIO.md`](RELATORIO.md)
+- **Documentação completa com evidências (PDF):** [`docs/DOCUMENTACAO_COMPLETA_QA.pdf`](docs/DOCUMENTACAO_COMPLETA_QA.pdf)
+- **Testes unitários (`server/`):** `npm test`
+- **Padronização segura da base (`server/`):** `npm run padronizar`

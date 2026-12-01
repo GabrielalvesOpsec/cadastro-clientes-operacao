@@ -14,4 +14,4 @@ COPY dados/ /app/dados/
 COPY --from=build /app/client/dist /app/client/dist
 ENV NODE_ENV=production
 EXPOSE 3000
-CMD ["npm", "start"]
+CMD ["sh", "-c", "npm run restaurar && npm start"]

@@ -3,6 +3,8 @@ import multer from 'multer';
 import Papa from 'papaparse';
 import { randomUUID } from 'node:crypto';
 import { clientes } from './db.js';
+import { criarRegexBusca, decodificarCsv, normalizarCabecalho } from './utilitarios.js';
+import { normalizarCliente, validarCliente } from './validacao.js';
 
 const rotas = Router();
 const upload = multer({
@@ -22,43 +24,47 @@ function paraApi(doc) {
   };
 }
 
-function lerCorpo(body) {
-  const texto = (v) => (typeof v === 'string' ? v.trim() : '');
-  return {
-    nome: texto(body?.nome),
-    telefone: texto(body?.telefone),
-    email: texto(body?.email),
-    endereco: texto(body?.endereco),
-  };
-}
-
-function validar(dados) {
-  if (!dados.nome) return 'O nome é obrigatório.';
-  if (dados.nome.length > 200) return 'O nome é grande demais.';
-  return null;
-}
-
 rotas.get('/saude', (_req, res) => {
   res.json({ ok: true });
 });
 
+function buscarPagina(col, filtro, pagina) {
+  return col
+    .find(filtro)
+    .collation({ locale: 'pt', strength: 1 })
+    .sort({ nome: 1, _id: 1 })
+    .skip((pagina - 1) * TAMANHO_PAGINA)
+    .limit(TAMANHO_PAGINA)
+    .toArray();
+}
+
 rotas.get('/clientes', async (req, res, next) => {
   try {
-    const pagina = Math.max(1, parseInt(req.query.pagina, 10) || 1);
+    if (req.query.busca !== undefined && typeof req.query.busca !== 'string') {
+      return res.status(400).json({ erro: 'Parâmetro de busca inválido.' });
+    }
+    const busca = (req.query.busca || '').trim().slice(0, 200);
+    const filtro = busca ? { nome: { $regex: criarRegexBusca(busca) } } : {};
+    const paginaSolicitada = Math.max(1, parseInt(req.query.pagina, 10) || 1);
+
     const col = await clientes();
-    const total = await col.countDocuments();
-    const itens = await col
-      .find()
-      .collation({ locale: 'pt', strength: 1 })
-      .sort({ nome: 1, _id: 1 })
-      .skip((pagina - 1) * TAMANHO_PAGINA)
-      .limit(TAMANHO_PAGINA)
-      .toArray();
+    const [total, totalBase, itensIniciais] = await Promise.all([
+      busca ? col.countDocuments(filtro) : col.estimatedDocumentCount(),
+      busca ? col.estimatedDocumentCount() : Promise.resolve(null),
+      buscarPagina(col, filtro, paginaSolicitada),
+    ]);
+
+    const totalGeral = busca ? totalBase : total;
+    const paginas = Math.max(1, Math.ceil(total / TAMANHO_PAGINA));
+    const pagina = Math.min(paginaSolicitada, paginas);
+    const itens = pagina === paginaSolicitada ? itensIniciais : await buscarPagina(col, filtro, pagina);
+
     res.json({
       itens: itens.map(paraApi),
       total,
+      totalGeral,
       pagina,
-      paginas: Math.max(1, Math.ceil(total / TAMANHO_PAGINA)),
+      paginas,
     });
   } catch (e) {
     next(e);
@@ -67,9 +73,9 @@ rotas.get('/clientes', async (req, res, next) => {
 
 rotas.post('/clientes', async (req, res, next) => {
   try {
-    const dados = lerCorpo(req.body);
-    const erro = validar(dados);
-    if (erro) return res.status(400).json({ erro });
+    const dados = normalizarCliente(req.body);
+    const { valido, erro, erros } = validarCliente(dados);
+    if (!valido) return res.status(400).json({ erro, erros });
     const col = await clientes();
     const doc = { _id: randomUUID(), ...dados };
     await col.insertOne(doc);
@@ -81,9 +87,9 @@ rotas.post('/clientes', async (req, res, next) => {
 
 rotas.put('/clientes/:id', async (req, res, next) => {
   try {
-    const dados = lerCorpo(req.body);
-    const erro = validar(dados);
-    if (erro) return res.status(400).json({ erro });
+    const dados = normalizarCliente(req.body);
+    const { valido, erro, erros } = validarCliente(dados);
+    if (!valido) return res.status(400).json({ erro, erros });
     const col = await clientes();
     const r = await col.findOneAndUpdate(
       { _id: req.params.id },
@@ -112,27 +118,40 @@ rotas.post('/clientes/importar', upload.single('arquivo'), async (req, res, next
   try {
     if (!req.file) return res.status(400).json({ erro: 'Envie um arquivo CSV.' });
 
-    const conteudo = req.file.buffer.toString('utf8');
-    const { data } = Papa.parse(conteudo, {
+    const nomeArquivo = (req.file.originalname || '').toLowerCase();
+    const ehCsv = nomeArquivo.endsWith('.csv') || req.file.mimetype === 'text/csv';
+    if (!ehCsv) {
+      return res.status(400).json({ erro: 'Formato inválido. Envie uma planilha no formato .csv.' });
+    }
+
+    const conteudo = decodificarCsv(req.file.buffer);
+    const { data, meta } = Papa.parse(conteudo, {
       header: true,
-      skipEmptyLines: true,
-      transformHeader: (h) => h.trim().toLowerCase(),
+      skipEmptyLines: 'greedy',
+      transformHeader: normalizarCabecalho,
     });
+
+    if (!meta?.fields?.includes('nome')) {
+      return res.status(400).json({ erro: 'A planilha CSV precisa conter a coluna obrigatória "nome".' });
+    }
 
     const docs = [];
     let ignorados = 0;
     for (const linha of data) {
-      const nome = (linha.nome ?? '').trim();
-      if (!nome) {
+      const dados = normalizarCliente({
+        nome: linha.nome,
+        telefone: linha.telefone,
+        email: linha.email ?? linha['e-mail'],
+        endereco: linha.endereco,
+      });
+      const { valido } = validarCliente(dados);
+      if (!valido) {
         ignorados += 1;
         continue;
       }
       docs.push({
         _id: randomUUID(),
-        nome,
-        telefone: (linha.telefone ?? '').trim(),
-        email: (linha.email ?? linha['e-mail'] ?? '').trim(),
-        endereco: (linha.endereco ?? linha['endereço'] ?? '').trim(),
+        ...dados,
       });
     }
 

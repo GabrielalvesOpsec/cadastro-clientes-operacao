@@ -9,7 +9,9 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --env-file-if-exists=.env --watch src/index.js",
-    "restaurar": "node --env-file-if-exists=.env scripts/restaurar-base.js"
+    "restaurar": "node --env-file-if-exists=.env scripts/restaurar-base.js",
+    "padronizar": "node --env-file-if-exists=.env scripts/padronizar-base.js",
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "express": "^4.21.2",
