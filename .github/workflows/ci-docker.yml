@@ -1,0 +1,60 @@
+name: CI & Docker
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  ci:
+    name: Testes Unitários e Build Front-end
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Instalar dependências e rodar testes do servidor
+        working-directory: server
+        run: |
+          npm ci
+          npm test
+
+      - name: Instalar dependências e compilar front-end
+        working-directory: client
+        run: |
+          npm ci
+          npm run build
+
+  docker:
+    name: Publicar imagem Docker no GHCR
+    needs: ci
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Login no GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build e Push da imagem
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/gabrielalvesopsec/cadastro-clientes-operacao:latest
+            ghcr.io/gabrielalvesopsec/cadastro-clientes-operacao:${{ github.sha }}

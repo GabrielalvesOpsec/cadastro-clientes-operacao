@@ -1,157 +1,105 @@
-# Cadastro de Clientes (Operação)
+# Cadastro de Clientes (Operação) — Solução de QA & Engenharia
 
-Sistema interno, simples, usado pela equipe de Operação para manter a base de clientes: listar, buscar por nome, cadastrar, editar, excluir e importar clientes a partir de uma planilha CSV.
+[![CI & Docker](https://github.com/GabrielalvesOpsec/cadastro-clientes-operacao/actions/workflows/ci-docker.yml/badge.svg)](https://github.com/GabrielalvesOpsec/cadastro-clientes-operacao/actions/workflows/ci-docker.yml)
 
-Você acabou de entrar na equipe de suporte e qualidade deste sistema. A Operação mandou alguns relatos de problemas. **Seu trabalho é cuidar deles, do começo ao fim.**
+Solução completa do desafio técnico de **Suporte e Qualidade (QA)** para o sistema interno **Cadastro de Clientes (Operação)** — cobrindo reprodução e correção dos relatos da Operação, investigação forense de dados, auditoria de segurança (AppSec/LGPD), otimização de consultas no MongoDB, validação unificada de formulários, suíte de testes automatizados, pipeline CI/CD e documentação técnica completa.
 
-> O uso de IA é permitido e esperado. O que importa é o resultado e o que você sabe explicar sobre ele.
-
----
-
-## O que se espera de você
-
-1. **Subir o ambiente** na sua máquina, seguindo este README.
-2. **Investigar cada relato da Operação** (seção abaixo). Os relatos vêm de pessoas ocupadas, escritos do jeito que chegam: podem estar incompletos ou imprecisos. Reproduza o que foi descrito antes de agir.
-3. **Registrar o que encontrou** em um relatório (formato sugerido mais abaixo).
-4. **Corrigir o que for problema do sistema.**
-5. **Publicar a versão corrigida** em um servidor público (gratuito, de sua escolha) e **apresentar** o resultado: o que a Operação relatou, o que você encontrou, o que mudou e o que você respondeu à Operação.
-
-Se encontrar outros problemas além dos relatados, registre-os também.
+> **Base original do desafio:** [`guilhermetog/cadastro-clientes-operacao`](https://github.com/guilhermetog/cadastro-clientes-operacao)
 
 ---
 
-## Como subir o ambiente
+## Documentação e Entregas
+
+- **Relatório Técnico Completo (Markdown):** [`RELATORIO.md`](RELATORIO.md)
+- **Documentação Executiva com Evidências Anotadas (PDF):** [`docs/DOCUMENTACAO_COMPLETA_QA.pdf`](docs/DOCUMENTACAO_COMPLETA_QA.pdf)
+- **Imagem Docker Publicada (GHCR):** `ghcr.io/gabrielalvesopsec/cadastro-clientes-operacao:latest`
+- **Ambiente Publicado (Azure App Service):** *em publicação via [`scripts/deploy-azure.sh`](scripts/deploy-azure.sh)*
+
+---
+
+## Resumo dos 5 Relatos Investigados
+
+| Relato | Problema Reportado | Causa Raiz Encontrada | Ação Aplicada / Decisão |
+|---|---|---|---|
+| **#1** | Botão desconhecido ao lado de `+ Novo cliente` | Botão apenas com ícone SVG sem rótulo/tooltip, abrindo seletor nativo e usando `window.alert()` | Criado botão **`Importar CSV`** + [`ModalImportar.jsx`](client/src/ModalImportar.jsx) com tags de colunas, download de modelo `.csv`, drag & drop e feedback inline |
+| **#2** | Busca por `"Silva"` trazia só 3 de ~30 clientes | Filtro em memória apenas sobre os 20 itens da página atual + `.collation()` não aplicado a `$regex` no MongoDB + URL sem estado | Busca *server-side* antes de `.sort().skip().limit(20)` com `criarRegexBusca` (insensível a acentos/maiúsculas), debounce `120 ms`, `AbortController` e sync `?busca=&pagina=` |
+| **#3** | Planilha de abril com `` e endereços em branco | `clientes-abril.csv` em **Windows-1252 / ISO-8859-1** lido como UTF-8 corrompia acentos e transformava o cabeçalho `endereço` em `endereo` | `decodificarCsv` (UTF-8 estrito + remoção de BOM + fallback `windows-1252`) + `normalizarCabecalho` + validação `.csv` e coluna obrigatória `nome` |
+| **#4** | Página cortada e sumiço de `Editar`/`Excluir` | `white-space: nowrap` global + `overflow: hidden` estourando com o endereço de **325 caracteres** da cliente *Fernanda Ribeiro Campos* | Wrapper `.tabela-container` com rolagem, quebra controlada em `col-endereco` (`max-width: 440px`) mantendo endereço completo visível e cards responsivos no celular (`<= 720px`) |
+| **#5** | Cliente duplicado (*Marcos Vinícius Duarte*) | Dois UUIDs distintos no banco; cruzamento com `clientes-marco.csv` provou que o registro é a **linha 150** da planilha de março reimportada | **Sem trava `UNIQUE` unilateral**, respeitando a regra do sistema (unicidade não definida pela Operação e campos opcionais); documentada prova forense e resposta à Operação |
+
+---
+
+## Falhas Extras de Segurança, Qualidade e UX Corrigidas
+
+- **XSS em `Destaque` (`client/src/App.jsx`):** removido `dangerouslySetInnerHTML` e substituído por renderização segura via JSX (`<mark>`).
+- **Crash de tela branca e ReDoS na busca:** escape completo de metacaracteres de regex no front e no back (digitar `(`, `[` ou `\` não derruba mais a interface).
+- **NoSQL Injection (`?busca[$ne]=`):** validação estrita `typeof req.query.busca === 'string'` retornando HTTP `400`.
+- **Headers HTTP & Erros de Upload:** removido `X-Powered-By`; adicionados `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` e `Referrer-Policy`; respostas HTTP `400` claras para arquivos >5 MB ou JSON inválido.
+- **Paginação pós-exclusão:** *clamp* automático no servidor quando a página atual fica vazia após excluir o último registro.
+- **Validação unificada & padronização (`validacao.js` + `padronizar-base.js`):** máscara de telefone BR (10/11 dígitos, ex.: `(13) 99123-4567`), validação de e-mail/nome/endereço (até 500 chars), tarja lateral vermelha (`Fora do padrão`) para cadastros legados inválidos e `ModalExcluir.jsx` substituindo `window.confirm()`.
+- **Performance no MongoDB (`server/src/db.js` + `rotas.js`):** índice composto `idx_nome_pt` (`{ nome: 1, _id: 1 }` com collation PT-BR) eliminando `COLLSCAN + SORT` em memória (`161 → 20` documentos examinados na listagem), `Promise.all` nas consultas e cache imutável (`1y`) para `/assets/*`.
+- **Correção de documentação:** porta corrigida de `8080` para `3000`.
+
+---
+
+## Como Executar Localmente
 
 ### Com Docker (recomendado)
 
-Pré-requisito: Docker com Docker Compose.
-
 ```bash
-docker compose up --build
+docker compose up --build -d
 ```
 
-Quando aparecer `Servidor no ar na porta 3000`, abra **http://localhost:3000**.
-
-Na primeira subida, o sistema restaura sozinho o backup da base da Operação (`dados/base-operacao/clientes.bson`) se a base estiver vazia. O MongoDB também fica acessível em `mongodb://localhost:27017` (banco `operacao`, coleção `clientes`), caso queira inspecionar os dados com o Compass ou outra ferramenta.
-
-Para começar do zero (descarta a base local e restaura o backup de novo):
+Acesse **`http://localhost:3000`**. Na primeira inicialização com a coleção vazia, [`restaurar-base.js`](server/scripts/restaurar-base.js) carrega automaticamente os **161 clientes originais** de [`dados/base-operacao/clientes.bson`](dados/base-operacao/clientes.bson).
 
 ```bash
-docker compose down -v
-docker compose up --build
+# Executar suíte de testes unitários (8 testes com node:test)
+docker compose exec -T app npm test
+
+# Auditar/padronizar registros legados sem excluir dados
+docker compose exec -T app npm run padronizar
+
+# Resetar banco para os 161 clientes originais
+docker compose down -v && docker compose up --build -d
 ```
 
 ### Sem Docker
 
-Pré-requisitos: Node 20 ou superior e um MongoDB acessível.
+Pré-requisitos: Node 20+ e MongoDB acessível (`server/.env.example`).
 
 ```bash
-# terminal 1 – servidor (porta 3000)
-cd server
-cp .env.example .env      # ajuste MONGODB_URI se necessário
-npm install
-npm run restaurar         # carrega o backup da base, se a coleção estiver vazia
-npm run dev
-
-# terminal 2 – front-end (porta 5173)
-cd client
-npm install
-npm run dev
+cd server && npm install && npm run restaurar && npm test && npm run dev
+cd client && npm install && npm run dev   # http://localhost:5173
 ```
 
-Abra http://localhost:5173.
-
 ---
 
-## Como o sistema está organizado
+## Deploy Automatizado na Azure (Azure for Students) + MongoDB Atlas
 
+O projeto já publica automaticamente a imagem Docker em `ghcr.io/gabrielalvesopsec/cadastro-clientes-operacao:latest` via GitHub Actions (`.github/workflows/ci-docker.yml`) após passar nos testes unitários e no build do Vite.
+
+1. Crie um cluster gratuito **M0** no [MongoDB Atlas](https://www.mongodb.com/atlas), adicione o usuário do banco, libere `0.0.0.0/0` em **Network Access** e copie a string `MONGODB_URI`.
+2. No **Azure Cloud Shell** (ou terminal logado com `az login`), execute [`scripts/deploy-azure.sh`](scripts/deploy-azure.sh):
+
+```bash
+git clone https://github.com/GabrielalvesOpsec/cadastro-clientes-operacao.git
+cd cadastro-clientes-operacao
+export MONGODB_URI="mongodb+srv://USUARIO:SENHA@SEU-CLUSTER.mongodb.net/?retryWrites=true&w=majority"
+bash scripts/deploy-azure.sh
 ```
-client/   front-end (React + Vite)
-server/   API (Node + Express + MongoDB)
-dados/    planilhas CSV de exemplo e o backup da base da Operação
-docs/     prints enviados pela Operação
+
+O script provisiona o Resource Group (`brazilsouth`), o App Service Plan Linux (`B1`, compatível com os créditos do **Azure for Students**), configura a imagem Docker do GHCR, ativa HTTPS e inicializa os **161 clientes** automaticamente.
+
+---
+
+## Organização do Repositório
+
+```text
+client/                    Front-end React + Vite (UI operacional, modais e validação)
+server/                    API Node + Express + MongoDB, scripts e testes (node:test)
+dados/                     Backup BSON (161 clientes) e planilhas CSV (março e abril)
+docs/                      Prints originais + DOCUMENTACAO_COMPLETA_QA.pdf
+scripts/deploy-azure.sh    Deploy automatizado no Azure App Service (Linux Container)
+.github/workflows/         CI (testes + build) e publicação automática no GHCR
+RELATORIO.md               Relatório técnico completo de QA
 ```
-
-Em produção, o servidor entrega o front já compilado (`npm run build` dentro de `client`) e lê estas variáveis de ambiente:
-
-| Variável | Para que serve | Padrão |
-|---|---|---|
-| `MONGODB_URI` | endereço do MongoDB | `mongodb://localhost:27017` |
-| `MONGODB_DB` | nome do banco | `operacao` |
-| `PORT` | porta do servidor | `3000` |
-
-## Regras do sistema
-
-- O **nome** é obrigatório. Telefone, e-mail e endereço são opcionais.
-- A lista é paginada (20 por página) e ordenada por nome.
-- A busca é por nome.
-- A importação aceita planilhas CSV com as colunas `nome`, `telefone`, `email` e `endereço`. Há duas planilhas de exemplo em `dados/`.
-- A Operação ainda não definiu nenhuma regra de unicidade ou duplicidade de clientes.
-
----
-
-## Relatos da Operação
-
-### Relato 1
-
-> **Operação** — 08:41
-> Bom dia! Apareceu um botão novo do lado do "Novo cliente" e ninguém aqui sabe pra que serve 😅 A gente clicou e abriu uma janela do Windows pedindo um arquivo. Dava pra deixar mais claro?
-
-![relato 1](docs/relatos/relato-1.jpg)
-
-### Relato 2
-
-> **Operação** — 09:15
-> Fui procurar as Silva pra uma campanha e só apareceram 3. Mas eu sei que tem bem mais que isso na base, uns 30 pelo menos. A busca tá pegando só uma parte?
-
-![relato 2](docs/relatos/relato-2.jpg)
-
-### Relato 3
-
-> **Operação** — 10:02
-> Importei a planilha de abril (a que está na pasta dados) e deu ruim: uns nomes ficaram com um símbolo estranho e o endereço de todo mundo que eu importei ficou em branco. A de março tinha entrado normal.
-
-![relato 3](docs/relatos/relato-3.jpg)
-
-### Relato 4
-
-> **Operação** — 11:30
-> Em uma das páginas da lista a tela fica toda cortada e sumiu o Editar/Excluir de todo mundo. Não sei dizer o que causa, só sei que acontece ali.
-
-![relato 4](docs/relatos/relato-4.jpg)
-
-### Relato 5
-
-> **Operação** — 14:12
-> O sistema duplicou um cliente! O Marcos Vinícius Duarte aparece duas vezes na lista, tudo igual. Não lembro de ter cadastrado ele de novo.
-
-![relato 5](docs/relatos/relato-5.jpg)
-
----
-
-## Relatório (formato sugerido)
-
-Para cada relato, em poucas linhas:
-
-- **Reproduzi?** Como (passos) e o que vi.
-- **O que era esperado e o que aconteceu.**
-- **Causa:** o que descobri e como descobri.
-- **Ação:** o que corrigi, ou por que não corrigi.
-- **Resposta à Operação:** o que eu diria a quem reportou.
-
-Não precisa seguir à risca. Clareza vale mais do que formato.
-
-## Entrega
-
-- Um repositório seu (público) com o código corrigido e o relatório.
-- O endereço da versão publicada.
-- Uma apresentação curta do trabalho.
-
----
-
-## Documentação da Entrega
-
-- **Relatório completo (Markdown):** [`RELATORIO.md`](RELATORIO.md)
-- **Documentação completa com evidências (PDF):** [`docs/DOCUMENTACAO_COMPLETA_QA.pdf`](docs/DOCUMENTACAO_COMPLETA_QA.pdf)
-- **Testes unitários (`server/`):** `npm test`
-- **Padronização segura da base (`server/`):** `npm run padronizar`

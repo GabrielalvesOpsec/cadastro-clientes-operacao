@@ -6,6 +6,7 @@ COPY client/ ./
 RUN npm run build
 
 FROM node:22-alpine
+LABEL org.opencontainers.image.source="https://github.com/GabrielalvesOpsec/cadastro-clientes-operacao"
 WORKDIR /app/server
 COPY server/package*.json ./
 RUN npm ci --omit=dev
