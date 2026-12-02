@@ -13,7 +13,7 @@ Solução completa do desafio técnico de **Suporte e Qualidade (QA)** para o si
 - **Relatório Técnico Completo (Markdown):** [`RELATORIO.md`](RELATORIO.md)
 - **Documentação Executiva com Evidências Anotadas (PDF):** [`docs/DOCUMENTACAO_COMPLETA_QA.pdf`](docs/DOCUMENTACAO_COMPLETA_QA.pdf)
 - **Imagem Docker Publicada (GHCR):** `ghcr.io/gabrielalvesopsec/cadastro-clientes-operacao:latest`
-- **Ambiente Publicado (Azure App Service):** *em publicação via [`scripts/deploy-azure.sh`](scripts/deploy-azure.sh)*
+- **Ambiente Publicado (Azure App Service):** [https://cadastro-clientes-gabriel-27315.azurewebsites.net](https://cadastro-clientes-gabriel-27315.azurewebsites.net) *(online em HTTPS — desktop e celular)*
 
 ---
 
@@ -88,7 +88,7 @@ export MONGODB_URI="mongodb+srv://USUARIO:SENHA@SEU-CLUSTER.mongodb.net/?retryWr
 bash scripts/deploy-azure.sh
 ```
 
-O script provisiona o Resource Group (`brazilsouth`), o App Service Plan Linux (`B1`, compatível com os créditos do **Azure for Students**), configura a imagem Docker do GHCR, ativa HTTPS e inicializa os **161 clientes** automaticamente.
+O script provisiona o Resource Group (`AZURE_LOCATION`, ex.: `italynorth` ou outra região liberada na política do **Azure for Students**), o App Service Plan Linux (`B1`, compatível com os créditos estudantis), configura a imagem Docker do GHCR, ativa HTTPS e `Always On`, e restaura os **161 clientes** automaticamente.
 
 ---
 

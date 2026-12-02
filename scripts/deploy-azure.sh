@@ -13,6 +13,11 @@ if [ -z "${MONGODB_URI:-}" ]; then
   exit 1
 fi
 
+if [[ "$MONGODB_URI" != mongodb://* && "$MONGODB_URI" != mongodb+srv://* ]]; then
+  echo "Erro: MONGODB_URI deve começar com 'mongodb://' ou 'mongodb+srv://'." >&2
+  exit 1
+fi
+
 RG="${AZURE_RESOURCE_GROUP:-rg-cadastro-clientes}"
 LOCATION="${AZURE_LOCATION:-brazilsouth}"
 PLAN="${AZURE_PLAN:-plan-cadastro-clientes}"
@@ -73,7 +78,7 @@ az webapp update \
 az webapp config set \
   --name "$APP_NAME" \
   --resource-group "$RG" \
-  --generic-configurations '{"healthCheckPath":"/api/saude"}' \
+  --always-on true \
   --output none
 
 echo "==> Reiniciando aplicação..."
