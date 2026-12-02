@@ -2,6 +2,8 @@
 
 - **Sistema:** Cadastro de Clientes (Operação) — React + Vite (`client/`), Node 22 + Express (`server/`), MongoDB 7 (`mongo`).
 - **Ambiente de execução e testes:** Docker Compose (`docker compose up --build`), base restaurada automaticamente a partir de `dados/base-operacao/clientes.bson` (**161 clientes** originais), acessível em `http://localhost:3000`.
+- **Repositório da Solução:** `https://github.com/GabrielalvesOpsec/cadastro-clientes-operacao` (base original: `guilhermetog/cadastro-clientes-operacao`).
+- **Ambiente Publicado em Produção (Azure App Service + MongoDB Atlas):** `https://cadastro-clientes-gabriel-27315.azurewebsites.net` (HTTPS, desktop e celular, imagem GHCR `ghcr.io/gabrielalvesopsec/cadastro-clientes-operacao:latest`, 161 clientes restaurados, zero credenciais no repositório, validado em produção com HTTP 200 em `/api/saude`, busca `"Silva"` = 29 resultados, headers de segurança ativos e bloqueio NoSQLi HTTP 400).
 - **Regras preservadas do sistema:**
   - Apenas `nome` é obrigatório; `telefone`, `email` e `endereco` são opcionais.
   - Lista paginada (`20` por página) e ordenada alfabeticamente por nome (collation PT-BR).
@@ -176,5 +178,6 @@ Mantendo o sistema aberto e compatível com o backup `clientes.bson` para a aval
 | `client/src/ModalImportar.jsx` | Novo modal de importação com tags de colunas, download de modelo `.csv`, `.dropzone`, estado `importando` e fechamento por `Escape` | Correção do Relato 1 e prevenção de duplo envio na importação |
 | `client/src/App.jsx` | Cabeçalho com marca e badges, debounce 120 ms + `AbortController`, busca com lupa/`×`, botão `Importar CSV`, tarja/selo `Fora do padrão`, avatares, `CampoTexto` (`—`), `Destaque` sem XSS, `ModalExcluir`, rodapé `Exibindo X–Y de Z` e URL sync | Correção dos Relatos 1, 2 e 4 + problemas extras (URL/estado vazio), retrabalho UI/UX e fluidez na pesquisa |
 | `client/src/styles.css` | Design system com tokens CSS (`:root`), paleta semântica, zebra/grade sutil, `.linha-invalida`, `.tabela-atualizando`, quebra de `col-endereco` (`max-width: 440px`), layout mobile em cards (`<= 720px`) e estilos de modais | Correção definitiva do Relato 4, responsividade mobile e clareza visual |
-| `README.md` | Porta corrigida de `http://localhost:8080` para `http://localhost:3000` | Alinhar documentação com `docker-compose.yml` |
-| `RELATORIO.md` | Relatório consolidado cobrindo investigação, correções, UI/UX, performance, validação e entrega | Documentação completa solicitada pelo desafio |
+| `Dockerfile`, `.github/workflows/ci-docker.yml` e `scripts/deploy-azure.sh` | CI (testes + build), publicação de imagem no GHCR e deploy automatizado na Azure (Linux B1, HTTPS, Always On) | Entrega contínua e aplicação acessível online sem credenciais no código |
+| `README.md` | Documentação autoral, porta corrigida para `3000`, guia de deploy e link público da Azure | Alinhar documentação com ambiente local e produção |
+| `RELATORIO.md` e `docs/DOCUMENTACAO_COMPLETA_QA.pdf` | Relatório completo e PDF visual atualizado com entregas em nuvem e evidências | Documentação completa solicitada pelo desafio |
